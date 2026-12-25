@@ -105,6 +105,18 @@ The system processes the following simulated sensor parameters:
 
 The system demonstrates how specialized AI agents can collaborate to identify simulated sensor abnormalities, evaluate potential risks and generate actionable human review recommendations.
 
+## Screenshots
+
+![Complete Workflow](screenshots/workflow1.png)
+
+![Sensor Monitoring Agent](screenshots/Sensor-monitoring-agent.png)
+
+![Fault Detection Agent](screenshots/Fault-detection-agent.png)
+
+![Mission Analysis Agent](screenshots/Mission-analysis-agent.png)
+
+![ReAct Decision Planner](screenshots/Decision-planner.png)
+
 ## Future Enhancements
 
 - Native LangGraph integration
