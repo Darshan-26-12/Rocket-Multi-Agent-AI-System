@@ -1,0 +1,593 @@
+{
+  "name": "Rocket Multi-Agent AI System",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "rocket-mission",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.3,
+      "position": [
+        0,
+        0
+      ],
+      "id": "011d1bf5-6afa-4bc0-be8a-a235b2d7361a",
+      "name": "Rocket Sensor Input",
+      "webhookId": "184b7b2b-cc7a-4769-9322-e1efb1d4375a"
+    },
+    {
+      "parameters": {
+        "jsCode": "const data = $input.first().json.body || {};\n\nconst fields = [\n  \"temperature\",\n  \"pressure\",\n  \"vibration\",\n  \"fuel_level\",\n  \"altitude\"\n];\n\nconst errors = [];\n\nif (!data.mission_id) {\n  errors.push(\"Mission ID is missing\");\n}\n\nif (data.simulation !== true) {\n  errors.push(\"Only simulation data is accepted\");\n}\n\nfor (const field of fields) {\n  if (\n    typeof data[field] !== \"number\" ||\n    !Number.isFinite(data[field])\n  ) {\n    errors.push(\"Invalid \" + field);\n  }\n}\n\nreturn [{\n  json: {\n    ...data,\n    valid: errors.length === 0,\n    errors: errors\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ],
+      "id": "766dbb79-d3c9-4e79-b454-f75383269407",
+      "name": "Input Guardrail"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "d43b938e-e53f-475b-9098-df8473841717",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        448,
+        0
+      ],
+      "id": "847c1285-5369-40b2-a53a-35bbacbcd7a3",
+      "name": "Valid Sensor Data"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ {\n  status: \"rejected\",\n  errors: $json.errors\n} }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        448,
+        208
+      ],
+      "id": "1f34a714-60e4-4698-aadd-c14a55030220",
+      "name": "Reject Input"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are a Sensor Monitoring Agent in an\neducational rocket mission simulation.\n\nIncoming sensor data:\n{{ JSON.stringify($json) }}\n\nMonitor the following sensor readings:\n1. Temperature\n2. Pressure\n3. Vibration\n4. Fuel level\n5. Altitude\n\nSummarize the sensor readings and identify\nmissing information or data quality issues.\n\nDo not invent engineering limits.\n\nReturn:\n- Mission ID\n- Sensor readings\n- Sensor health summary\n- Data quality status\n- Observations",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        672,
+        -96
+      ],
+      "id": "49801012-c93d-4474-b58b-f78d9060ea4c",
+      "name": "Sensor Monitoring Agent"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        672,
+        176
+      ],
+      "id": "bd300b1a-f888-469d-a831-af4f47f88a6b",
+      "name": "Google Gemini Chat Model"
+    },
+    {
+      "parameters": {
+        "jsCode": "const data = $('Input Guardrail').first().json;\n\nconst limits = {\n  temperature: [0, 100],\n  pressure: [20, 60],\n  vibration: [0, 10],\n  fuel_level: [20, 100]\n};\n\nconst anomalies = [];\n\nfor (const [sensor, range] of Object.entries(limits)) {\n\n  const value = data[sensor];\n\n  if (value < range[0] || value > range[1]) {\n    anomalies.push({\n      sensor: sensor,\n      value: value,\n      status: \"ABNORMAL\"\n    });\n  }\n}\n\nreturn [{\n  json: {\n    ...data,\n    sensor_report: $input.first().json.output,\n    anomalies: anomalies,\n    anomaly_count: anomalies.length,\n    abnormal: anomalies.length > 0,\n    risk_level: anomalies.length > 0\n      ? \"REVIEW REQUIRED\"\n      : \"NO DEMO ANOMALIES\"\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1024,
+        -96
+      ],
+      "id": "f305c343-40bd-4571-b4e9-9a93ab387899",
+      "name": "Anomaly Detection"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "9351a532-0e44-4b68-949a-f9a2f6a3c989",
+              "leftValue": "={{ $json.abnormal }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1248,
+        -96
+      ],
+      "id": "0775d51f-d18b-4b30-b87f-af1006a5a5e6",
+      "name": "Abnormal Readings"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are a Fault Detection Agent in an\neducational rocket mission simulation.\n\nSensor monitoring report:\n{{ $json.sensor_report }}\n\nDetected anomalies:\n{{ JSON.stringify($json.anomalies) }}\n\nAnalyse the reported abnormalities.\n\nIdentify general fault categories,\naffected sensor groups and possible\ndata quality issues.\n\nReturn:\n- Detected abnormalities\n- Possible fault categories\n- Affected sensor groups\n- Uncertainty\n- Human review requirements\n\nDo not invent confirmed failures or\nprovide flight control instructions.",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        1472,
+        -192
+      ],
+      "id": "8b000167-7884-4ed7-aeed-ca190ee7d75f",
+      "name": "Fault Detection Agent"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        1472,
+        176
+      ],
+      "id": "de092375-3c14-47da-ad5d-65408487873a",
+      "name": "Google Gemini Chat Model1"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "34d7c056-e31d-41e3-b40e-6fffb5ccb3bf",
+              "name": "output",
+              "value": "No abnormalities detected within simulation limits.",
+              "type": "string"
+            },
+            {
+              "id": "33e8fd0f-43b3-4d54-9f17-c4ffb23c2e0f",
+              "name": "status",
+              "value": "NORMAL",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1600,
+        32
+      ],
+      "id": "38ea5205-2d5b-4984-93b9-f975e68505f2",
+      "name": "Normal Sensor Report"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are a Mission Analysis Agent for\nan educational satellite mission simulation.\n\nSensor monitoring and anomaly report:\n{{ JSON.stringify($('Anomaly Detection').first().json) }}\n\nFault analysis report:\n{{ $json.output }}\n\nEvaluate the overall simulated mission\ncondition using the available reports.\n\nReturn:\n- Mission condition\n- Sensor health summary\n- Identified risks\n- Missing information\n- Deployment review status\n- Human review requirements\n\nNormal readings alone do not establish\nsatellite deployment readiness.\n\nDo not authorize satellite separation.",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        1824,
+        -192
+      ],
+      "id": "aa7c75f0-9de5-4cde-8c32-7d137e4759d5",
+      "name": "Mission Analysis Agent"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        1824,
+        32
+      ],
+      "id": "fa229651-2ae8-4cb9-afa4-1ca46216664b",
+      "name": "Google Gemini Chat Model2"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are the Decision-Making Agent in an\neducational rocket mission simulation.\n\nSensor and anomaly report:\n{{ JSON.stringify($('Anomaly Detection').first().json) }}\n\nMission Analysis Agent report:\n{{ $json.output }}\n\nUse the available tools when necessary.\n\nRemember previous simulated sensor reports\nassociated with the same mission ID.\n\nPrepare a mission review recommendation.\n\nReturn:\n- Mission condition\n- Anomaly summary\n- Review priority\n- Recommended diagnostic review\n- Missing information\n- Human review requirements\n- Explanation of recommendation\n\nDo not issue flight control commands or\nauthorize satellite separation.",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        2176,
+        -192
+      ],
+      "id": "506fc75f-e955-4e8a-bc29-2ca800469cb3",
+      "name": "ReAct Decision Planner"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        2048,
+        16
+      ],
+      "id": "20b282b5-7ff2-49b3-bc38-f7682daecc7e",
+      "name": "Google Gemini Chat Model3"
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $('Input Guardrail').first().json.mission_id }}",
+        "contextWindowLength": 10
+      },
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.4,
+      "position": [
+        2192,
+        16
+      ],
+      "id": "2d644c77-727d-4929-9ead-7afc1c8f5cce",
+      "name": "Simple Memory"
+    },
+    {
+      "parameters": {},
+      "type": "@n8n/n8n-nodes-langchain.toolCalculator",
+      "typeVersion": 1,
+      "position": [
+        2336,
+        16
+      ],
+      "id": "948a4ae6-fc01-4500-a229-3f7eca040207",
+      "name": "Calculator"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are the Orchestrator Agent of a\ncollaborative multi-agent AI system for\nan educational rocket mission simulation.\n\nSensor Monitoring Agent:\n{{ $('Sensor Monitoring Agent').first().json.output }}\n\nAnomaly Detection:\n{{ JSON.stringify($('Anomaly Detection').first().json.anomalies) }}\n\nFault Analysis:\n{{ $('Anomaly Detection').first().json.abnormal\n? $('Fault Detection Agent').first().json.output\n: $('Normal Sensor Report').first().json.output }}\n\nMission Analysis Agent:\n{{ $('Mission Analysis Agent').first().json.output }}\n\nDecision-Making Agent:\n{{ $json.output }}\n\nCombine all findings into a structured\nmission report.\n\nReturn valid JSON containing:\n\nmission_id\nmission_status\nsensor_status\nanomaly_count\npossible_fault_categories\nmission_risks\nrecommended_review\nhuman_review_required\ndeployment_review_status\n\nDo not authorize satellite separation.\n\nThis report is for educational\ndemonstration and expert review only.",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        2528,
+        -192
+      ],
+      "id": "ded5e9dd-87a8-48f9-9459-e0591b04e48b",
+      "name": "Orchestrator Agent"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        2528,
+        16
+      ],
+      "id": "64763ba7-cf99-49e2-a621-95a8c31f5eb4",
+      "name": "Google Gemini Chat Model4"
+    },
+    {
+      "parameters": {
+        "sendTo": "your-email@example.com",
+        "subject": "Rocket Mission Review Report",
+        "emailType": "text",
+        "message": "={{ $json.output }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.3,
+      "position": [
+        2880,
+        -192
+      ],
+      "id": "d5e53bf1-92ea-442b-b67a-9d45845b7e0d",
+      "name": "Human Review Request",
+      "webhookId": "ddafc423-2352-441e-8a1d-6f63d46d2cd7"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ {\n  mission_id: $('Input Guardrail').first().json.mission_id,\n  status: \"analysis_completed\",\n  anomaly_count: $('Anomaly Detection').first().json.anomaly_count,\n  anomalies: $('Anomaly Detection').first().json.anomalies,\n  mission_report: $('Orchestrator Agent').first().json.output\n} }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        3104,
+        -192
+      ],
+      "id": "e48e540d-831c-4731-a56c-3ebde7ee6c07",
+      "name": "Final Mission Report"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Rocket Sensor Input": {
+      "main": [
+        [
+          {
+            "node": "Input Guardrail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Input Guardrail": {
+      "main": [
+        [
+          {
+            "node": "Valid Sensor Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Valid Sensor Data": {
+      "main": [
+        [
+          {
+            "node": "Sensor Monitoring Agent",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reject Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Sensor Monitoring Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sensor Monitoring Agent": {
+      "main": [
+        [
+          {
+            "node": "Anomaly Detection",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Anomaly Detection": {
+      "main": [
+        [
+          {
+            "node": "Abnormal Readings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Abnormal Readings": {
+      "main": [
+        [
+          {
+            "node": "Fault Detection Agent",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Normal Sensor Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model1": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Fault Detection Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fault Detection Agent": {
+      "main": [
+        [
+          {
+            "node": "Mission Analysis Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model2": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Mission Analysis Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normal Sensor Report": {
+      "main": [
+        [
+          {
+            "node": "Mission Analysis Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mission Analysis Agent": {
+      "main": [
+        [
+          {
+            "node": "ReAct Decision Planner",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model3": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "ReAct Decision Planner",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Simple Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "ReAct Decision Planner",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Calculator": {
+      "ai_tool": [
+        [
+          {
+            "node": "ReAct Decision Planner",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ReAct Decision Planner": {
+      "main": [
+        [
+          {
+            "node": "Orchestrator Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model4": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Orchestrator Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Orchestrator Agent": {
+      "main": [
+        [
+          {
+            "node": "Human Review Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Human Review Request": {
+      "main": [
+        [
+          {
+            "node": "Final Mission Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "nodeGroups": [],
+  "tags": []
+}
